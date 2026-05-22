@@ -1,0 +1,25 @@
+{
+	"id": 1300192,
+	"node_id": "MDEwOlJlcG9zaXRvcnkxMzAwMTky",
+	"name": "example-repo",
+	"full_name": "octocat/example-repo",
+	"owner": {
+		"login": "octocat",
+		"type": "User",
+		"html_url": "https://github.com/octocat"
+	},
+	"description": "A toy repo for testing the sync.",
+	"homepage": "https://example.com",
+	"html_url": "https://github.com/octocat/example-repo",
+	"language": "TypeScript",
+	"topics": ["cli", "notion", "github-api"],
+	"license": { "spdx_id": "MIT", "name": "MIT License" },
+	"default_branch": "main",
+	"archived": false,
+	"pushed_at": "2026-04-01T12:34:56Z",
+	"stargazers_count": 1234,
+	"forks_count": 56,
+	"watchers_count": 1234,
+	"subscribers_count": 42,
+	"open_issues_count": 7
+}

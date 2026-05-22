@@ -1,0 +1,31 @@
+{
+	"name": "github-stars-notion-sync",
+	"version": "0.1.0",
+	"private": true,
+	"description": "Sync your GitHub starred repos into a Notion database, daily, with rich metadata and full README content as searchable page bodies.",
+	"license": "MIT",
+	"scripts": {
+		"build": "tsc",
+		"check": "tsc -p tsconfig.check.json",
+		"test": "NODE_OPTIONS=--disable-warning=DEP0040 node --import tsx --test tests/*.test.ts",
+		"test:e2e": "NODE_OPTIONS=--disable-warning=DEP0040 node --env-file-if-exists=.env --import tsx --test tests/e2e.test.ts",
+		"setup": "NODE_OPTIONS=--disable-warning=DEP0040 node --import tsx scripts/setup.ts",
+		"backfill": "NODE_OPTIONS=--disable-warning=DEP0040 node --env-file-if-exists=.env --import tsx scripts/backfill.ts",
+		"dedup":    "NODE_OPTIONS=--disable-warning=DEP0040 node --env-file-if-exists=.env --import tsx scripts/dedup.ts"
+	},
+	"engines": {
+		"node": ">=22.0.0",
+		"npm": ">=10.9.2"
+	},
+	"devDependencies": {
+		"@types/node": "^22.9.0",
+		"@types/prompts": "^2.4.9",
+		"prompts": "^2.4.2",
+		"tsx": "^4.20.6",
+		"typescript": "^5.8.0"
+	},
+	"dependencies": {
+		"@notionhq/client": "^2.3.0",
+		"@notionhq/workers": ">=0.3.0"
+	}
+}
