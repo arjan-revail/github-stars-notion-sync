@@ -1,3 +1,6 @@
+<img width="3370" height="2476" alt="Screen Shot 2026-05-22 at 16 11 18@2x" src="https://github.com/user-attachments/assets/9fbb3721-06d6-4662-84e4-9167067f8d33" />
+
+
 # GitHub Stars → Notion
 
 Sync your GitHub starred repos into a Notion database. Every starred repo becomes a Notion page with rich metadata (description, stars, topics, languages, license, owner avatar) and the README rendered into the page body — fully searchable inside Notion. A daily delta sync picks up newly-starred repos automatically.
