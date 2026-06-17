@@ -32,10 +32,14 @@ const detail: RepoDetail = {
 };
 
 const sampleRecord: FullRepoRecord = {
-	star:          { starredAt: "2026-04-15T08:00:00Z", owner: "octocat", repo: "example-repo", fullName: "octocat/example-repo" },
+	owner:        "octocat",
+	repo:         "example-repo",
+	fullName:     "octocat/example-repo",
+	affiliations: ["Starred"],
+	starredAt:    "2026-04-15T08:00:00Z",
 	detail,
-	languages:     ["TypeScript", "JavaScript", "CSS"],
-	readme:        "# Example\n\nA toy repo.",
+	languages:    ["TypeScript", "JavaScript", "CSS"],
+	readme:       "# Example\n\nA toy repo.",
 };
 
 test("buildRepoProps emits raw Notion API shape", () => {
@@ -65,6 +69,19 @@ test("Languages / Topics are multi_select arrays", () => {
 	assert.deepEqual(props.Topics.multi_select, [
 		{ name: "cli" }, { name: "notion" }, { name: "github-api" },
 	]);
+});
+
+test("Affiliation is a multi_select carrying every source tag", () => {
+	const props = buildRepoProps(sampleRecord) as any;
+	assert.deepEqual(props.Affiliation.multi_select, [{ name: "Starred" }]);
+
+	const multi = buildRepoProps({ ...sampleRecord, affiliations: ["Owner", "Org"] }) as any;
+	assert.deepEqual(multi.Affiliation.multi_select, [{ name: "Owner" }, { name: "Org" }]);
+});
+
+test("Starred At is null when the repo wasn't starred", () => {
+	const props = buildRepoProps({ ...sampleRecord, starredAt: null }) as any;
+	assert.deepEqual(props["Starred At"], { date: null });
 });
 
 test("Numbers / dates / checkbox use correct shapes", () => {

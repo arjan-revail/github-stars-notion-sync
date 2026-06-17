@@ -57,6 +57,7 @@ export const SCHEMA: Record<string, unknown> = {
 	"Owner URL":        { url: {} },
 	"Owner Type":       { select: { options: OWNER_TYPE_OPTIONS } },
 	Owner:              { select: { options: [] } },
+	Affiliation:        { multi_select: { options: [] } },
 	[ID_PROP]:          { rich_text: {} },
 	"README Synced":    { date: {} },
 };

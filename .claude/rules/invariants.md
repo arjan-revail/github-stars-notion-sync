@@ -18,11 +18,19 @@ Stored as `rich_text`. `upsertRepoRow` queries by this property to dedup before 
 
 The framework's managed-sync schema *doesn't* auto-grow — it silently drops unknown values. That's the headline reason we don't route data writes through `changes[]`.
 
-## OAuth scope: `read:user public_repo`
+## OAuth scope: `read:user repo`
 
-`read:user` covers reading the user's starred list. `public_repo` is required by GitHub for `PUT/DELETE /user/starred/{owner}/{repo}` — the `star_repo` / `unstar_repo` worker tools. Users authorized before this scope was added must re-run `ntn workers oauth start githubAuth`.
+`read:user` covers reading the user's starred list. `repo` is required to **sync and star PRIVATE and ORGANIZATION repositories** (the Owner/Org/Collaborator sources with `visibility=all` / `type=all`, plus `PUT/DELETE /user/starred/{owner}/{repo}` on private repos). This is a deliberate widening from the old `public_repo` scope — be explicit with users that `repo` grants full repo read/write.
 
-For private-repo starring, widen to `repo` scope — but be explicit: that grants full repo read/write.
+Users authorized before this scope was widened must re-run `ntn workers oauth start githubAuth`. If you only ever sync public starred repos, `read:user public_repo` is technically sufficient — but the worker declares `repo` so the multi-source paths work out of the box.
+
+## Affiliation merge-on-update
+
+A repo can come from multiple sources (Starred, Owner, Org, Collaborator). The `Affiliation` multi-select records all of them. Because the primary key is `owner/repo`, a later sync of one source must NOT clobber tags set by another — `upsertRepoRow` UNIONs incoming affiliations with the existing row's (`mergeAffiliations`). Within a single run, sources are deduped/merged before writing so each repo is one upsert carrying all its affiliations.
+
+## Config-driven sources + safe default
+
+`src/sync-config.ts` reads the `Sync Sources` config DB (`SYNC_SOURCES_DATA_SOURCE_ID`) at the start of each run. If that env var is unset, or the DB is empty/unreadable, it falls back to Starred-only and logs a warning — it never crashes. Human-facing run summaries and per-repo failures go to the shared Worker Logs DB (`src/worker-log.ts`, `WORKER_LOGS_DATA_SOURCE_ID`), not the private `syncRuns` audit DB.
 
 ## 5 req/s pacer for GitHub
 

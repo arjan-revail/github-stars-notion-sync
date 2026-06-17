@@ -14,9 +14,11 @@ import type { Client } from "@notionhq/client";
 import { ID_PROP } from "./repos-schema.js";
 
 export interface Row {
-	pageId:     string;
-	externalId: string;
-	createdAt:  string;
+	pageId:       string;
+	externalId:   string;
+	createdAt:    string;
+	/** Existing `Affiliation` multi-select values, if any. Used by merge-on-update. */
+	affiliations: string[];
 }
 
 export async function* queryRows(
@@ -45,7 +47,10 @@ export async function* queryRows(
 				.map((t: any) => t.plain_text ?? "")
 				.join("")
 				.trim();
-			if (id) yield { pageId: p.id, externalId: id, createdAt: p.created_time };
+			const affiliations = (p.properties?.Affiliation?.multi_select ?? [])
+				.map((o: any) => (o?.name ?? "").trim())
+				.filter((n: string) => n.length > 0);
+			if (id) yield { pageId: p.id, externalId: id, createdAt: p.created_time, affiliations };
 		}
 
 		cursor = r.has_more ? r.next_cursor : undefined;
