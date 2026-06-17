@@ -40,7 +40,7 @@ function selectProp(name: string | null | undefined) {
 	if (!name) return { select: null };
 	return { select: { name: sanitizeOptionName(name) } };
 }
-function multiSelectProp(names: readonly string[]) {
+export function multiSelectProp(names: readonly string[]) {
 	return {
 		multi_select: names
 			.map(sanitizeOptionName)
@@ -56,7 +56,7 @@ function multiSelectProp(names: readonly string[]) {
  * deterministic.
  */
 export function buildRepoProps(rec: FullRepoRecord, syncedAt: Date = new Date()) {
-	const { star, detail, languages } = rec;
+	const { detail, languages, affiliations, starredAt } = rec;
 	const todayIso = syncedAt.toISOString().slice(0, 10);
 
 	return {
@@ -71,11 +71,12 @@ export function buildRepoProps(rec: FullRepoRecord, syncedAt: Date = new Date())
 		URL:                urlProp(detail.htmlUrl),
 		Topics:             multiSelectProp(detail.topics),
 		"Primary Language": selectProp(detail.primaryLanguage),
-		"Starred At":       dateProp(star.starredAt.slice(0, 10)),
+		"Starred At":       dateProp(starredAt ? starredAt.slice(0, 10) : null),
 		License:            selectProp(detail.license),
 		"Owner URL":        urlProp(detail.ownerUrl),
 		"Owner Type":       selectProp(detail.ownerType),
 		Owner:              selectProp(detail.owner),
+		Affiliation:        multiSelectProp(affiliations),
 		ID:                 richTextProp(detail.fullName),
 		"README Synced":    dateProp(todayIso),
 	};

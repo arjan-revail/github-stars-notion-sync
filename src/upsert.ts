@@ -14,7 +14,7 @@
 import type { Client } from "@notionhq/client";
 
 import { NOTION_VERSION } from "./repos-schema.js";
-import { buildRepoProps, buildRepoIcon } from "./repo-props.js";
+import { buildRepoProps, buildRepoIcon, multiSelectProp } from "./repo-props.js";
 import { rewriteRelativeUrls, truncateMarkdown } from "./markdown.js";
 import { queryRows, type Row } from "./query.js";
 import type { FullRepoRecord } from "./github.js";
@@ -27,16 +27,41 @@ export interface UpsertOptions {
 
 export type UpsertResult = "created" | "updated";
 
+/**
+ * Union two affiliation lists, preserving first-seen order and dropping
+ * blanks/dupes. A later sync of one source must never clobber the tags set
+ * by another — so on update we merge the incoming affiliations with whatever
+ * the existing row already carries.
+ */
+export function mergeAffiliations(
+	existing: readonly string[],
+	incoming: readonly string[],
+): string[] {
+	const seen = new Set<string>();
+	const out: string[] = [];
+	for (const name of [...existing, ...incoming]) {
+		const n = (name ?? "").trim();
+		if (!n || seen.has(n)) continue;
+		seen.add(n);
+		out.push(n);
+	}
+	return out;
+}
+
 export async function upsertRepoRow(
 	notion: Client,
 	rec: FullRepoRecord,
 	opts: UpsertOptions,
 ): Promise<UpsertResult> {
-	const properties = buildRepoProps(rec);
+	const properties = buildRepoProps(rec) as Record<string, unknown>;
 	const icon       = buildRepoIcon(rec.detail.owner);
 
 	const existing = await first(queryRows(notion, opts.dataSourceId, rec.detail.fullName));
 	if (existing) {
+		// Merge incoming affiliation(s) with the existing row's so a per-source
+		// sync doesn't drop tags written by another source.
+		const merged = mergeAffiliations(existing.affiliations, rec.affiliations);
+		properties.Affiliation = multiSelectProp(merged);
 		await notion.request({
 			path:   `pages/${existing.pageId}`,
 			method: "patch",

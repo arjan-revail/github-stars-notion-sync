@@ -147,6 +147,106 @@ export async function getStarredPage(
 	};
 }
 
+// ---------- Owned / org / collaborator lists ------------------------------
+//
+// These three endpoints return full repo objects (not the star+json wrapper),
+// so a single page gives us most of what `getRepo` would. We still re-fetch
+// the full detail per repo in `fetchFullRepo` for languages + README, but the
+// list itself is enough to enumerate which repos exist for a source.
+//
+// All paginate via the `Link` header, same as the stars list, and run through
+// the shared retry + pacer + timeout machinery in `githubRequest`.
+
+export interface OwnedRepoMinimal {
+	owner: string;
+	repo: string;
+	fullName: string;
+}
+
+interface RepoListPage {
+	items: OwnedRepoMinimal[];
+	hasNextPage: boolean;
+}
+
+async function getRepoListPage(path: string, opts: GitHubClientOptions): Promise<RepoListPage> {
+	const { res } = await githubRequest(path, opts);
+	const items = (await res.json()) as Array<{
+		name: string;
+		full_name: string;
+		owner: { login: string };
+	}>;
+	const link = res.headers.get("link") ?? "";
+	return {
+		items: items.map((r) => ({
+			owner:    r.owner.login,
+			repo:     r.name,
+			fullName: r.full_name,
+		})),
+		hasNextPage: /rel="next"/.test(link),
+	};
+}
+
+/** Walk every page of a `Link`-paginated repo list endpoint. */
+async function listAllRepos(
+	pathFor: (page: number) => string,
+	perPage: number,
+	opts: GitHubClientOptions,
+): Promise<OwnedRepoMinimal[]> {
+	const out: OwnedRepoMinimal[] = [];
+	let page = 1;
+	while (true) {
+		const result = await getRepoListPage(pathFor(page), opts);
+		out.push(...result.items);
+		if (!result.hasNextPage || result.items.length === 0) break;
+		page++;
+	}
+	return out;
+}
+
+/**
+ * Repos the authenticated user owns. `affiliation=owner` + `visibility=all`
+ * includes private repos when the OAuth scope is `repo` (the `public_repo`
+ * scope only surfaces public ones).
+ */
+export async function listOwnedRepos(
+	opts: GitHubClientOptions,
+	perPage = 100,
+): Promise<OwnedRepoMinimal[]> {
+	return listAllRepos(
+		(page) => `/user/repos?affiliation=owner&visibility=all&per_page=${perPage}&page=${page}`,
+		perPage,
+		opts,
+	);
+}
+
+/** Repos the authenticated user is a collaborator on (but doesn't own). */
+export async function listCollaboratorRepos(
+	opts: GitHubClientOptions,
+	perPage = 100,
+): Promise<OwnedRepoMinimal[]> {
+	return listAllRepos(
+		(page) => `/user/repos?affiliation=collaborator&visibility=all&per_page=${perPage}&page=${page}`,
+		perPage,
+		opts,
+	);
+}
+
+/**
+ * Repos belonging to an organization. `type=all` includes private org repos
+ * when the OAuth scope (`repo`) and org membership allow it.
+ */
+export async function listOrgRepos(
+	org: string,
+	opts: GitHubClientOptions,
+	perPage = 100,
+): Promise<OwnedRepoMinimal[]> {
+	return listAllRepos(
+		(page) => `/orgs/${encodeURIComponent(org)}/repos?type=all&per_page=${perPage}&page=${page}`,
+		perPage,
+		opts,
+	);
+}
+
 // ---------- Repo detail ---------------------------------------------------
 
 export interface RepoDetail {
@@ -268,13 +368,32 @@ function sleep(ms: number): Promise<void> {
 	return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+// ---------- Affiliations --------------------------------------------------
+
+/** Where a repo entered the sync from. A repo can carry several. */
+export type Affiliation = "Starred" | "Owner" | "Org" | "Collaborator";
+
 // ---------- Convenience: full record assembly ----------------------------
 
 export interface FullRepoRecord {
-	star: StarredRepoMinimal;
+	/** owner/repo coordinates — present for every source. */
+	owner: string;
+	repo: string;
+	fullName: string;
+	/** Sources this repo came from in the current run. */
+	affiliations: Affiliation[];
+	/** ISO date the user starred it — only set for the Starred source. */
+	starredAt: string | null;
 	detail: RepoDetail;
 	languages: string[];
 	readme: string | null;
+}
+
+/** Minimal coordinates shared by every source's list shape. */
+export interface RepoRef {
+	owner: string;
+	repo: string;
+	fullName: string;
 }
 
 /**
@@ -282,15 +401,28 @@ export interface FullRepoRecord {
  * calls per repo (detail, languages, readme). Returns null/empty where a
  * sub-fetch failed but the core detail succeeded — better to land an
  * incomplete row than skip the repo entirely.
+ *
+ * `affiliations` records which source(s) surfaced this repo; `starredAt`
+ * carries the star timestamp when the Starred source produced it.
  */
 export async function fetchFullRepo(
-	star: StarredRepoMinimal,
+	ref: RepoRef,
 	opts: GitHubClientOptions,
+	meta: { affiliations: Affiliation[]; starredAt?: string | null } = { affiliations: ["Starred"] },
 ): Promise<FullRepoRecord> {
-	const detail = await getRepo(star.owner, star.repo, opts);
+	const detail = await getRepo(ref.owner, ref.repo, opts);
 	const [languages, readme] = await Promise.all([
-		getLanguages(star.owner, star.repo, opts).catch(() => [] as string[]),
-		getReadme(star.owner, star.repo, opts).catch(() => null),
+		getLanguages(ref.owner, ref.repo, opts).catch(() => [] as string[]),
+		getReadme(ref.owner, ref.repo, opts).catch(() => null),
 	]);
-	return { star, detail, languages, readme };
+	return {
+		owner:        ref.owner,
+		repo:         ref.repo,
+		fullName:     ref.fullName,
+		affiliations: meta.affiliations,
+		starredAt:    meta.starredAt ?? null,
+		detail,
+		languages,
+		readme,
+	};
 }

@@ -96,7 +96,10 @@ export async function runBackfill(cfg: BackfillConfig): Promise<void> {
 
 		for (const star of pageResult.items) {
 			try {
-				const full   = await fetchFullRepo(star, ghOpts);
+				const full   = await fetchFullRepo(star, ghOpts, {
+					affiliations: ["Starred"],
+					starredAt:    star.starredAt,
+				});
 				const result = await upsertRepoRow(notion, full, {
 					dataSourceId:   cfg.dataSourceId,
 					notionApiToken: cfg.notionToken,

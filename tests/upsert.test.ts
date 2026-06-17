@@ -8,7 +8,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { archiveDuplicates, readExistingIds } from "../src/upsert.js";
+import { archiveDuplicates, readExistingIds, mergeAffiliations, upsertRepoRow } from "../src/upsert.js";
+import type { FullRepoRecord, RepoDetail } from "../src/github.js";
 
 interface RecordedCall { path: string; method: string; body?: any; }
 
@@ -117,6 +118,65 @@ test("readExistingIds builds id → pageId map across pagination", async () => {
 	]);
 	assert.equal(calls.length, 2);                              // walked both pages
 	assert.equal(calls[1].body.start_cursor, "cursor-2");       // continuation
+});
+
+// ---------- merge-on-update ----------------------------------------------
+
+test("mergeAffiliations unions, dedups, and preserves first-seen order", () => {
+	assert.deepEqual(mergeAffiliations(["Starred"], ["Owner"]), ["Starred", "Owner"]);
+	assert.deepEqual(mergeAffiliations(["Owner"], ["Owner"]), ["Owner"]);
+	assert.deepEqual(mergeAffiliations([], ["Org", "Collaborator"]), ["Org", "Collaborator"]);
+	assert.deepEqual(mergeAffiliations(["Starred", "Owner"], ["Owner", "Org"]), ["Starred", "Owner", "Org"]);
+	// Blanks are dropped.
+	assert.deepEqual(mergeAffiliations(["", "Starred"], ["  "]), ["Starred"]);
+});
+
+const fakeDetail: RepoDetail = {
+	id: 1, nodeId: "n", owner: "octocat", repo: "foo", fullName: "octocat/foo",
+	description: null, homepage: null, htmlUrl: "https://github.com/octocat/foo",
+	ownerUrl: "https://github.com/octocat", ownerType: "User",
+	primaryLanguage: null, topics: [], license: null, defaultBranch: "main",
+	archived: false, stars: 0, forks: 0, watchers: 0,
+};
+
+function recordWith(affiliations: FullRepoRecord["affiliations"]): FullRepoRecord {
+	return {
+		owner: "octocat", repo: "foo", fullName: "octocat/foo",
+		affiliations, starredAt: null, detail: fakeDetail, languages: [], readme: null,
+	};
+}
+
+test("upsertRepoRow unions incoming affiliations with the existing row's", async () => {
+	// Existing row already tagged Starred; we re-sync from the Owner source.
+	const existingRow = {
+		id: "page-1",
+		created_time: "2026-01-01T00:00:00Z",
+		properties: {
+			ID:          { rich_text: [{ plain_text: "octocat/foo" }] },
+			Affiliation: { multi_select: [{ name: "Starred" }] },
+		},
+	};
+	const calls: RecordedCall[] = [];
+	const notion = {
+		async request(args: any) {
+			calls.push({ path: args.path, method: args.method, body: args.body });
+			if (args.method === "post" && /\/query$/.test(args.path)) {
+				return { results: [existingRow], has_more: false };
+			}
+			return {};
+		},
+	} as any;
+
+	const result = await upsertRepoRow(notion, recordWith(["Owner"]), {
+		dataSourceId: "ds-1", notionApiToken: "t", readmeMaxBytes: 1000,
+	});
+
+	assert.equal(result, "updated");
+	const patch = calls.find((c) => c.method === "patch" && c.path === "pages/page-1");
+	assert.ok(patch, "expected a patch to the existing page");
+	assert.deepEqual(patch!.body.properties.Affiliation.multi_select, [
+		{ name: "Starred" }, { name: "Owner" },
+	]);
 });
 
 test("readExistingIds skips rows with empty ID property", async () => {

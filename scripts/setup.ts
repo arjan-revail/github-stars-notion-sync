@@ -121,13 +121,17 @@ async function createViews(notion: Client, databaseId: string, dataSourceId: str
  */
 function buildEnv(prior: Record<string, string>, fresh: Partial<Record<EnvKey, string>>): Record<string, string> {
 	const defaults: Record<EnvKey, string> = {
-		NOTION_API_TOKEN:        "",
-		REPOS_DATABASE_ID:       "",
-		REPOS_DATA_SOURCE_ID:    "",
-		GITHUB_CLIENT_ID:        "",
-		GITHUB_CLIENT_SECRET:    "",
-		GITHUB_PER_PAGE:         "10",
-		GITHUB_README_MAX_BYTES: "102400",
+		NOTION_API_TOKEN:            "",
+		REPOS_DATABASE_ID:           "",
+		REPOS_DATA_SOURCE_ID:        "",
+		GITHUB_CLIENT_ID:            "",
+		GITHUB_CLIENT_SECRET:        "",
+		GITHUB_PER_PAGE:             "10",
+		GITHUB_README_MAX_BYTES:     "102400",
+		SYNC_SOURCES_DATA_SOURCE_ID: "",
+		WORKER_LOGS_DATA_SOURCE_ID:  "",
+		WORKER_REGISTRY_PAGE_ID:     "",
+		WORKER_NAME:                 "github-stars-sync",
 	};
 	const out: Record<string, string> = { ...defaults };
 	for (const k of Object.keys(defaults) as EnvKey[]) {
@@ -143,7 +147,11 @@ type EnvKey =
 	| "GITHUB_CLIENT_ID"
 	| "GITHUB_CLIENT_SECRET"
 	| "GITHUB_PER_PAGE"
-	| "GITHUB_README_MAX_BYTES";
+	| "GITHUB_README_MAX_BYTES"
+	| "SYNC_SOURCES_DATA_SOURCE_ID"
+	| "WORKER_LOGS_DATA_SOURCE_ID"
+	| "WORKER_REGISTRY_PAGE_ID"
+	| "WORKER_NAME";
 
 // ---------- Main ----------------------------------------------------------
 
